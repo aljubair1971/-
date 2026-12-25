@@ -1,0 +1,156 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Shop owner account and registration profile linked to Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Authenticated Firebase user UID." },
+        "email": { "type": "string", "format": "email", "description": "User Gmail/Google email address." },
+        "displayName": { "type": "string", "description": "Shop owner name prefilled from Google profile." },
+        "language": { "type": "string", "enum": ["BANGLA", "ENGLISH"], "description": "Selected app language." },
+        "registrationCompleted": { "type": "boolean", "description": "Whether initial shop registration is done." },
+        "shopName": { "type": "string", "description": "Name of the shop." },
+        "mobileNumber": { "type": "string", "description": "Shop owner mobile phone number." },
+        "paymentMethods": { "type": "array", "description": "Selected mobile banking methods." },
+        "shopType": { "type": "string", "description": "Selected shop category key." },
+        "shopAddress": { "type": "string", "description": "Physical address of the shop." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["uid", "email", "displayName", "language", "createdAt", "updatedAt"]
+    },
+    "LedgerParty": {
+      "title": "LedgerParty",
+      "description": "A customer or supplier account in the shop ledger.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "partyType": { "type": "string", "enum": ["CUSTOMER", "SUPPLIER"] },
+        "name": { "type": "string" },
+        "mobile": { "type": "string" },
+        "address": { "type": "string" },
+        "balance": { "type": "number", "description": "Positive means owed amount." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "partyType", "name", "balance", "createdAt", "updatedAt"]
+    },
+    "LedgerTransaction": {
+      "title": "LedgerTransaction",
+      "description": "A due, payment, sale, or expense entry in the shop ledger.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "partyId": { "type": "string" },
+        "partyName": { "type": "string" },
+        "partyType": { "type": "string", "enum": ["CUSTOMER", "SUPPLIER", "SHOP"] },
+        "kind": { "type": "string", "enum": ["DUE", "PAYMENT", "SALE", "EXPENSE"] },
+        "amount": { "type": "number" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "partyName", "partyType", "kind", "amount", "createdAt"]
+    },
+    "StockItem": {
+      "title": "StockItem",
+      "description": "An inventory product tracked in the shop.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "unit": { "type": "string" },
+        "quantity": { "type": "number" },
+        "buyPrice": { "type": "number" },
+        "sellPrice": { "type": "number" },
+        "lowStockThreshold": { "type": "number" },
+        "supplierId": { "type": "string" },
+        "supplierName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "unit", "quantity", "createdAt", "updatedAt"]
+    },
+    "ShopTask": {
+      "title": "ShopTask",
+      "description": "A task entry in the shop task book.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "note": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "dueDateMillis": { "type": "number" },
+        "reminderTime": { "type": "string" },
+        "repeatRule": { "type": "string", "enum": ["ONCE", "DAILY", "WEEKLY", "MONTHLY"] },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "assigneeName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "completed", "createdAt", "updatedAt"]
+    },
+    "PurchaseList": {
+      "title": "PurchaseList",
+      "description": "A named purchase/restocking list containing multiple purchase items.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "finished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "finished", "createdAt", "updatedAt"]
+    },
+    "PurchaseItem": {
+      "title": "PurchaseItem",
+      "description": "An item on the shop restocking purchase list.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "listId": { "type": "string" },
+        "name": { "type": "string" },
+        "quantityLabel": { "type": "string" },
+        "unit": { "type": "string" },
+        "supplierId": { "type": "string" },
+        "supplierName": { "type": "string" },
+        "purchased": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "purchased", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only shop account profile."
+    },
+    "/users/{userId}/parties/{partyId}": {
+      "schema": { "$ref": "#/entities/LedgerParty" },
+      "description": "Owner-scoped customers and suppliers."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/LedgerTransaction" },
+      "description": "Owner-scoped ledger transactions."
+    },
+    "/users/{userId}/stock_items/{itemId}": {
+      "schema": { "$ref": "#/entities/StockItem" },
+      "description": "Owner-scoped inventory stock items."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/ShopTask" },
+      "description": "Owner-scoped task book entries."
+    },
+    "/users/{userId}/purchase_lists/{listId}": {
+      "schema": { "$ref": "#/entities/PurchaseList" },
+      "description": "Owner-scoped named purchase lists."
+    },
+    "/users/{userId}/purchase_items/{itemId}": {
+      "schema": { "$ref": "#/entities/PurchaseItem" },
+      "description": "Owner-scoped purchase list entries."
+    }
+  }
+}
