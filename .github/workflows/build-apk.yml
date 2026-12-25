@@ -33,8 +33,29 @@ jobs:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
-            echo "Restored debug.keystore from DEBUG_KEYSTORE_BASE64 secret"
+            python3 - <<'PY'
+          import base64, os, re, sys
+          raw = os.environ.get("DEBUG_KEYSTORE_BASE64", "")
+          cleaned = re.sub(r"\s+", "", raw).strip("\"'")
+          print(f"DEBUG_KEYSTORE_BASE64 cleaned length: {len(cleaned)}")
+          if len(cleaned) % 4 != 0:
+              cleaned += "=" * (4 - len(cleaned) % 4)
+          try:
+              data = base64.b64decode(cleaned, validate=True)
+          except Exception as e:
+              print(f"::error::DEBUG_KEYSTORE_BASE64 could not be decoded ({e}). Please re-copy the ENTIRE content of debug.keystore.base64 (Ctrl+A, Ctrl+C) into the GitHub secret.")
+              sys.exit(1)
+          if len(data) < 1000:
+              print(f"::error::DEBUG_KEYSTORE_BASE64 appears truncated (only {len(data)} decoded bytes). Please re-copy the entire file with Ctrl+A, Ctrl+C.")
+              sys.exit(1)
+          with open("debug.keystore", "wb") as f:
+              f.write(data)
+          print(f"Restored debug.keystore ({len(data)} bytes)")
+          PY
+            keytool -list -keystore debug.keystore -storepass android >/dev/null || {
+              echo "::error::Decoded debug.keystore is invalid or corrupted. Please re-copy debug.keystore.base64 using Ctrl+A, Ctrl+C."
+              exit 1
+            }
           elif [ -f "debug.keystore.base64" ]; then
             tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
             echo "Restored debug.keystore from debug.keystore.base64"
@@ -52,7 +73,11 @@ jobs:
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret"
+            python3 -m json.tool app/google-services.json >/dev/null || {
+              echo "::error::GOOGLE_SERVICES_JSON is not valid JSON. Please re-copy app/google-services.json using Ctrl+A, Ctrl+C."
+              exit 1
+            }
+            echo "Restored and validated app/google-services.json from secret"
           elif [ -f "app/google-services.json" ]; then
             echo "Using existing app/google-services.json"
           else
@@ -69,7 +94,7 @@ jobs:
         run: cp app/build/outputs/apk/debug/app-debug.apk HisabKhata-debug.apk
 
       - name: Upload APK as workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: HisabKhata-debug-apk
           path: HisabKhata-debug.apk
