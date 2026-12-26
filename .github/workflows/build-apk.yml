@@ -57,8 +57,18 @@ jobs:
               exit 1
             }
           elif [ -f "debug.keystore.base64" ]; then
-            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
-            echo "Restored debug.keystore from debug.keystore.base64"
+            python3 - <<'PY'
+          import base64, re
+          with open("debug.keystore.base64", "r", encoding="utf-8") as f:
+              raw = f.read()
+          cleaned = re.sub(r"\s+", "", raw).strip("\"'")
+          if len(cleaned) % 4 != 0:
+              cleaned += "=" * (4 - len(cleaned) % 4)
+          data = base64.b64decode(cleaned)
+          with open("debug.keystore", "wb") as f:
+              f.write(data)
+          print(f"Restored debug.keystore from debug.keystore.base64 ({len(data)} bytes)")
+          PY
           else
             keytool -genkeypair -keystore debug.keystore \
               -storepass android -alias androiddebugkey -keypass android \
@@ -86,8 +96,11 @@ jobs:
             echo "::error::app/google-services.json পাওয়া যায়নি! অনুগ্রহ করে app/ ফোল্ডারে google-services.json আপলোড করুন অথবা GOOGLE_SERVICES_JSON সিক্রেট সেট করুন।"
             exit 1
           fi
+          APK_SHA1=$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | awk -F'SHA1:' '/SHA1:/ {gsub(/[:[:space:]]/, "", $2); print tolower($2); exit}')
+          echo "debug.keystore SHA-1 (normalized): $APK_SHA1"
+          export APK_SHA1
           python3 - <<'PY'
-          import json, sys
+          import json, os, sys
           with open("app/google-services.json", "r", encoding="utf-8") as f:
               data = json.load(f)
           pid = data.get("project_info", {}).get("project_id", "")
@@ -95,11 +108,23 @@ jobs:
           pkg = clients[0].get("client_info", {}).get("android_client_info", {}).get("package_name", "") if clients else ""
           oauth = clients[0].get("oauth_client", []) if clients else []
           has_web = any(c.get("client_type") == 3 for c in oauth)
-          has_android = any(c.get("client_type") == 1 for c in oauth)
-          print(f"Firebase project_id={pid}, package_name={pkg}, has_web_oauth={has_web}, has_android_sha1={has_android}")
+          cert_hashes = [
+              c.get("android_info", {}).get("certificate_hash", "").lower()
+              for c in oauth if c.get("client_type") == 1
+          ]
+          apk_sha1 = os.environ.get("APK_SHA1", "").lower()
+          print(f"Firebase project_id={pid}, package_name={pkg}, has_web_oauth={has_web}, registered_hashes={cert_hashes}")
           if not pid or not pkg:
               print("::error::app/google-services.json is missing project_id or package_name.")
               sys.exit(1)
+          if not has_web:
+              print("::error::app/google-services.json is missing Web OAuth client (client_type 3). Enable Google Sign-In in Firebase Console and re-download google-services.json.")
+              sys.exit(1)
+          if apk_sha1 and apk_sha1 not in cert_hashes:
+              colon_sha1 = ":".join(apk_sha1[i:i+2] for i in range(0, len(apk_sha1), 2)).upper()
+              print(f"::error::SHA-1 MISMATCH! APK keystore SHA-1 is {colon_sha1}, which is NOT in app/google-services.json ({cert_hashes}). Either set DEBUG_KEYSTORE_BASE64 secret in GitHub (copy full contents of debug.keystore.base64) OR add {colon_sha1} to Firebase Console and update google-services.json.")
+              sys.exit(1)
+          print("Verified: debug.keystore SHA-1 matches app/google-services.json!")
           PY
 
       - name: Ensure gradlew is executable
