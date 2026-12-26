@@ -90,22 +90,66 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Rename APK artifact
+      - name: Rename Debug APK artifact
         run: cp app/build/outputs/apk/debug/app-debug.apk HisabKhata-debug.apk
 
-      - name: Upload APK as workflow artifact
+      - name: Build Signed Release APK (when release keystore secrets are configured)
+        id: release_apk
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            python3 - <<'PY'
+          import base64, os, re, sys
+          raw = os.environ.get("RELEASE_KEYSTORE_BASE64", "")
+          cleaned = re.sub(r"\s+", "", raw).strip("\"'")
+          if len(cleaned) % 4 != 0:
+              cleaned += "=" * (4 - len(cleaned) % 4)
+          try:
+              data = base64.b64decode(cleaned, validate=True)
+          except Exception as e:
+              print(f"::error::RELEASE_KEYSTORE_BASE64 could not be decoded ({e}).")
+              sys.exit(1)
+          with open("my-upload-key.jks", "wb") as f:
+              f.write(data)
+          print(f"Restored my-upload-key.jks ({len(data)} bytes)")
+          PY
+            export KEYSTORE_PATH="$PWD/my-upload-key.jks"
+            ./gradlew :app:assembleRelease --no-daemon --stacktrace
+            cp app/build/outputs/apk/release/app-release.apk HisabKhata-release.apk
+            rm -f my-upload-key.jks
+            echo "built=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Release keystore secrets not configured; skipping signed Release APK."
+            echo "built=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v6
         with:
           name: HisabKhata-debug-apk
           path: HisabKhata-debug.apk
 
-      - name: Publish APK to GitHub Releases
+      - name: Upload Release APK artifact
+        if: steps.release_apk.outputs.built == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: HisabKhata-release-apk
+          path: HisabKhata-release.apk
+
+      - name: Publish APK(s) to GitHub Releases
         uses: softprops/action-gh-release@v3
         with:
           tag_name: latest
           name: "হিসাব খাতা (Latest APK)"
           body: |
-            স্বয়ংক্রিয়ভাবে তৈরি করা সর্বশেষ **হিসাব খাতা** Android APK।
-            নিচের **Assets** থেকে `HisabKhata-debug.apk` ডাউনলোড করে আপনার ফোনে ইনস্টল করুন।
-          files: HisabKhata-debug.apk
+            স্বয়ংক্রিয়ভাবে তৈরি করা সর্বশেষ **হিসাব খাতা** Android APK (`.apk`, কোনো AAB নয়)।
+            - Release keystore secrets যুক্ত থাকলে: **`HisabKhata-release.apk`** ইনস্টল করুন।
+            - অন্যথায় টেস্টিংয়ের জন্য: **`HisabKhata-debug.apk`** ডাউনলোড করুন।
+          files: |
+            HisabKhata-debug.apk
+            HisabKhata-release.apk
+          fail_on_unmatched_files: false
           make_latest: "true"
