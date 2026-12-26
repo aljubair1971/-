@@ -32,31 +32,43 @@ jobs:
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
+          RESTORED=false
           if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            python3 - <<'PY'
+            echo "Keystore source attempt: DEBUG_KEYSTORE_BASE64 GitHub secret"
+            if python3 - <<'PY'
           import base64, os, re, sys
           raw = os.environ.get("DEBUG_KEYSTORE_BASE64", "")
           cleaned = re.sub(r"\s+", "", raw).strip("\"'")
           print(f"DEBUG_KEYSTORE_BASE64 cleaned length: {len(cleaned)}")
+          if not cleaned.isascii():
+              print("::warning::DEBUG_KEYSTORE_BASE64 contains non-ASCII characters (expected ~3536 ASCII base64 chars from debug.keystore.base64).")
+              sys.exit(1)
           if len(cleaned) % 4 != 0:
               cleaned += "=" * (4 - len(cleaned) % 4)
           try:
               data = base64.b64decode(cleaned, validate=True)
           except Exception as e:
-              print(f"::error::DEBUG_KEYSTORE_BASE64 could not be decoded ({e}). Please re-copy the ENTIRE content of debug.keystore.base64 (Ctrl+A, Ctrl+C) into the GitHub secret.")
+              print(f"::warning::DEBUG_KEYSTORE_BASE64 could not be decoded ({e}).")
               sys.exit(1)
           if len(data) < 1000:
-              print(f"::error::DEBUG_KEYSTORE_BASE64 appears truncated (only {len(data)} decoded bytes). Please re-copy the entire file with Ctrl+A, Ctrl+C.")
+              print(f"::warning::DEBUG_KEYSTORE_BASE64 appears truncated ({len(data)} bytes).")
               sys.exit(1)
           with open("debug.keystore", "wb") as f:
               f.write(data)
-          print(f"Restored debug.keystore ({len(data)} bytes)")
+          print(f"Restored debug.keystore from secret ({len(data)} bytes)")
           PY
-            keytool -list -keystore debug.keystore -storepass android >/dev/null || {
-              echo "::error::Decoded debug.keystore is invalid or corrupted. Please re-copy debug.keystore.base64 using Ctrl+A, Ctrl+C."
-              exit 1
-            }
-          elif [ -f "debug.keystore.base64" ]; then
+            then
+              if keytool -list -keystore debug.keystore -storepass android >/dev/null 2>&1; then
+                RESTORED=true
+              else
+                echo "::warning::Decoded DEBUG_KEYSTORE_BASE64 secret is not a valid keystore."
+                rm -f debug.keystore
+              fi
+            fi
+          fi
+
+          if [ "$RESTORED" != "true" ] && [ -f "debug.keystore.base64" ]; then
+            echo "Keystore source: debug.keystore.base64 file in repository"
             python3 - <<'PY'
           import base64, re
           with open("debug.keystore.base64", "r", encoding="utf-8") as f:
@@ -69,12 +81,12 @@ jobs:
               f.write(data)
           print(f"Restored debug.keystore from debug.keystore.base64 ({len(data)} bytes)")
           PY
-          else
-            keytool -genkeypair -keystore debug.keystore \
-              -storepass android -alias androiddebugkey -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-            echo "Generated fallback debug.keystore"
+            RESTORED=true
+          fi
+
+          if [ "$RESTORED" != "true" ]; then
+            echo "::error::DEBUG_KEYSTORE_BASE64 সিক্রেটটি ভুল (এতে বাড়তি/বাংলা লেখা চলে এসেছে, হওয়ার কথা ছিল ৩৫৩৬ অক্ষরের ASCII লেখা)। অনুগ্রহ করে debug.keystore.base64 ফাইলটি সরাসরি GitHub-এর মূল ফোল্ডারে Upload করুন অথবা Notepad-এ খুলে শুধু Ctrl+A, Ctrl+C করে সিক্রেটে পেস্ট করুন।"
+            exit 1
           fi
 
       - name: Restore & verify google-services.json
