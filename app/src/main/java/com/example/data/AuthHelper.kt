@@ -42,8 +42,23 @@ private tailrec fun Context?.findActivity(): Activity? = when (this) {
  * succeed even when google-services.json is absent (such as on fresh CI runners).
  */
 internal fun isFirebaseInitialized(context: Context): Boolean {
-  return runCatching { FirebaseApp.getApps(context.applicationContext).isNotEmpty() }
-    .getOrDefault(false)
+  val appContext = context.applicationContext
+  return runCatching {
+    if (FirebaseApp.getApps(appContext).isNotEmpty()) {
+      true
+    } else {
+      FirebaseApp.initializeApp(appContext) != null
+    }
+  }.getOrDefault(false)
+}
+
+private fun hasGoogleAppIdResource(context: Context): Boolean {
+  val resId = context.resources.getIdentifier(
+    "google_app_id",
+    "string",
+    context.packageName,
+  )
+  return resId != 0 && runCatching { context.getString(resId) }.getOrNull().isNullOrBlank().not()
 }
 
 private fun resolveDefaultWebClientId(context: Context): String? {
@@ -136,7 +151,12 @@ fun onGoogleSignInClicked(
     return
   }
   if (!isFirebaseInitialized(context)) {
-    onAuthError("Firebase কনফিগারেশন (google-services.json) যুক্ত করা হয়নি।")
+    val msg = if (!hasGoogleAppIdResource(context)) {
+      "এই APK-তে google-services.json নেই (GitHub বিল্ডে ফাইলটি যুক্ত হয়নি)।"
+    } else {
+      "Firebase চালু হতে পারেনি। অনুগ্রহ করে অ্যাপটি আবার ইনস্টল করুন।"
+    }
+    onAuthError(msg)
     return
   }
   val clientId = resolveDefaultWebClientId(context) ?: run {

@@ -67,22 +67,40 @@ jobs:
             echo "Generated fallback debug.keystore"
           fi
 
-      - name: Restore google-services.json from secret (optional)
+      - name: Restore & verify google-services.json
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            python3 -m json.tool app/google-services.json >/dev/null || {
-              echo "::error::GOOGLE_SERVICES_JSON is not valid JSON. Please re-copy app/google-services.json using Ctrl+A, Ctrl+C."
-              exit 1
-            }
-            echo "Restored and validated app/google-services.json from secret"
+            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret"
           elif [ -f "app/google-services.json" ]; then
             echo "Using existing app/google-services.json"
+          elif [ -f "google-services.json" ]; then
+            cp google-services.json app/google-services.json
+            echo "Copied root google-services.json to app/google-services.json"
+          elif [ -f "public/assets/aistudio/google-services_70c11ebe.json" ]; then
+            cp public/assets/aistudio/google-services_70c11ebe.json app/google-services.json
+            echo "Copied public/assets/aistudio/google-services_70c11ebe.json to app/google-services.json"
           else
-            echo "GOOGLE_SERVICES_JSON not provided; building crash-safe APK without Firebase config"
+            echo "::error::app/google-services.json পাওয়া যায়নি! অনুগ্রহ করে app/ ফোল্ডারে google-services.json আপলোড করুন অথবা GOOGLE_SERVICES_JSON সিক্রেট সেট করুন।"
+            exit 1
           fi
+          python3 - <<'PY'
+          import json, sys
+          with open("app/google-services.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+          pid = data.get("project_info", {}).get("project_id", "")
+          clients = data.get("client", [])
+          pkg = clients[0].get("client_info", {}).get("android_client_info", {}).get("package_name", "") if clients else ""
+          oauth = clients[0].get("oauth_client", []) if clients else []
+          has_web = any(c.get("client_type") == 3 for c in oauth)
+          has_android = any(c.get("client_type") == 1 for c in oauth)
+          print(f"Firebase project_id={pid}, package_name={pkg}, has_web_oauth={has_web}, has_android_sha1={has_android}")
+          if not pid or not pkg:
+              print("::error::app/google-services.json is missing project_id or package_name.")
+              sys.exit(1)
+          PY
 
       - name: Ensure gradlew is executable
         run: chmod +x gradlew
