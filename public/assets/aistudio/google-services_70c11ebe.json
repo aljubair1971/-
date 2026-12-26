@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "234629317440",
+    "firebase_url": "https://hisab-khata-f304f-default-rtdb.firebaseio.com",
+    "project_id": "hisab-khata-f304f",
+    "storage_bucket": "hisab-khata-f304f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:234629317440:android:b21cc505770a630aee30a5",
+        "android_client_info": {
+          "package_name": "com.hisabkhata.hisabkhata"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "234629317440-gjbgg02rt3q0k5uv5hu6bc3s8lsve0m5.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.hisabkhata.hisabkhata",
+            "certificate_hash": "829d72a2c0187b04ac64016aa3da5b90955d61e0"
+          }
+        },
+        {
+          "client_id": "234629317440-bdh0ukvh8fn45vappdhkp7al88s0ip2j.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCNuqb2gHTHN08euW6yU8Z8Sx2iv-q_Vv8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "234629317440-bdh0ukvh8fn45vappdhkp7al88s0ip2j.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
